@@ -8,14 +8,8 @@ const sinon = require('sinon');
 const Week = require('../../models/Week');
 const HolidayGroupMember = require('../../models/HolidayGroupMember');
 const { log } = require('../../log');
-const {
-	getHolidayReplacements
-} = require('../../services/graph/getHolidayReplacements');
+const { getHolidayReplacements } = require('../../services/graph/getHolidayReplacements');
 
-// SHL I did not carefully look at this file. I wonder why you are doing stub instead of storing values in the DB for checking.
-// Adam: These utility tests use stubs to isolate holiday resolution behavior
-// and cover edge cases quickly. Database integration is also covered by
-// timeVaryingPathConversionHolidayTests.js using real Week, Day and holiday rows.
 describe('getHolidayReplacements', () => {
 	// The model methods are stubbed, so the resolver does not use this
 	// connection. Supplying an object still verifies that the function accepts
@@ -287,9 +281,6 @@ describe('getHolidayReplacements', () => {
 				location: 'US'
 			}
 		]);
-		// SHL OED normally suppresses all logging during tests. What was you plan for logged msgs?
-		// Adam: The logger is stubbed so the warning is suppressed during the test
-		// while still verifying that a duplicate holiday date produces one warning.
 		const warningStub = sinon.stub(log, 'warn');
 
 		const replacements = await getHolidayReplacements(
