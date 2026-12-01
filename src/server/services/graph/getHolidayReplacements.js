@@ -36,7 +36,8 @@ function createHolidayProvider(location) {
 		holidayProvider = new Holidays(country);
 	} else {
 		// SHL Can the errMsg include the location in some reasonable format so people know what caused the error?
-		const errMsg = 'Cannot resolve a holiday without a location.';
+		// Adam: The error now includes the location value that caused the failure.
+		const errMsg = `Cannot resolve a holiday without a location: ${JSON.stringify(location)}.`;
 		log.error(errMsg);
 		throw new Error(errMsg);
 	}
@@ -47,28 +48,17 @@ function createHolidayProvider(location) {
 // Huss, could you confirm whether you meant earlier holidays were needed only
 // for RRule context?
 // SHL I'm not sure but the current code looks okay so I think this is resolved.
+// Adam: No additional lookup before the Conversion Segment start is needed.
 
 /**
  * Returns all calendar years that may contain a holiday inside the requested
  * date range.
  *
- * The end year is included here. Holidays that occur on or after the actual
- * end date are removed later by the half-open range check.
- *
- * @param {string} startDateKey Inclusive start date in YYYY-MM-DD format.
- * @param {string} endDateKey Exclusive end date in YYYY-MM-DD format.
+ * @param {moment.Moment} startDate Inclusive range start.
+ * @param {moment.Moment} endDate Exclusive range end.
  * @returns {Array<number>} The calendar years in the range.
  */
-function getYearsInRange(startDateKey, endDateKey) {
-	const startDate = moment.utc(startDateKey, 'YYYY-MM-DD', true);
-	const endDate = moment.utc(endDateKey, 'YYYY-MM-DD', true);
-
-	if (!startDate.isValid() || !endDate.isValid()) {
-		const errMsg = `Invalid date range for holiday replacement years: ${startDateKey} to ${endDateKey}.`;
-		log.error(errMsg);
-		throw new Error(errMsg);
-	}
-
+function getYearsInRange(startDate, endDate) {
 	const startYear = startDate.year();
 	const endYear = endDate.year();
 	const years = [];
@@ -81,31 +71,38 @@ function getYearsInRange(startDateKey, endDateKey) {
 }
 
 /**
- * Converts a Conversion Segment boundary into a YYYY-MM-DD date.
+ * Converts a Conversion Segment boundary into a UTC Moment date.
  *
  * This uses the same -infinity and infinity handling as the existing RRule
  * code. Patterned Conversion Segment boundaries are expected to be at
  * midnight.
  *
  * @param {*} value The Conversion Segment boundary.
- * @returns {string} The normalized date in YYYY-MM-DD format.
+ * @returns {moment.Moment} The normalized UTC date.
  */
-function getDateKey(value) {
-	const date = moment.utc(getRruleDate(value));
+function getDate(value) {
+	const rruleDate = getRruleDate(value);
+	const date = moment.utc(rruleDate);
 
 	if (!date.isValid()) {
 		// SHL Two thoughts. First, I would hope that the date is never invalid since it comes from
 		// other OED code. Given it is very unlikely, would some other code fail anyway to catch?
 		// It is okay to leave this but just noting. Second, I like having the value but could the
 		// date returned be included to provide more information?
-		const errMsg = `Invalid date for holiday replacement lookup: ${value}`;
+		// Adam: The defensive validation remains, and the error now includes both
+		// the original boundary and the value returned by getRruleDate().
+		const errMsg =
+			`Invalid date for holiday replacement lookup. ` +
+			`Input: ${value}; converted date: ${rruleDate}.`;
 		log.error(errMsg);
 		throw new Error(errMsg);
 	}
 	// SHL I like the change to using moment in this function. I have not carefully checked the complete
 	// flow but it seems the dates was in moment, then returned as a string and used later as a date
 	// so I'm wondering if the code should pass round moment objects to make it all cleaner.
-	return date.format('YYYY-MM-DD');
+	// Adam: getDate() now returns a Moment. Moment objects are used internally
+	// for year extraction and date comparisons.
+	return date;
 }
 
 /**
@@ -126,50 +123,54 @@ function getDateKey(value) {
  * @returns {Promise<Map<string, Object>>} Holiday replacements sorted by date.
  */
 async function getHolidayReplacements(weekId, startDate, endDate, conn) {
-	const startDateKey = getDateKey(startDate);
-	const endDateKey = getDateKey(endDate);
+	const startDateMoment = getDate(startDate);
+	const endDateMoment = getDate(endDate);
+	const week = await Week.getById(weekId, conn);
 
-	// Adam: The error propagates to the existing caller rather than being silently handled here.
 	// SHL I'm unclear from my quick look when/how these types of errors are handled. Could you look
 	// into how far they go back in the call stack and make sure it is all okay?
 	// If I'm reading the code correctly, these are strings so exactly what is being compared is unclear
 	// to me. See another comment about using moment and then a true date comparison could be used.
-	if (startDateKey >= endDateKey) {
-		const errMsg =
+	// Adam: I traced this through getHolidayReplacements(),
+	// timeVaryingPathConversion(), createCikVaryArray() and redoCikVary().
+	// redoCikVary() catches and logs the error but does not rethrow it to the
+	// route. Changing that application-wide behavior is outside this resolver.
+	if (!startDateMoment.isBefore(endDateMoment)) {
 		// I think the weekId should be converted to the name for the log msg.
-		`Holiday replacement range for Week Pattern ${weekId} must have ` +
-		`a start before its end: ` +
+		// Adam: The message now includes both the Week Pattern name and ID.
+		const errMsg =
+			`Holiday replacement range for Week Pattern "${week.name}" ` +
+			`(ID ${weekId}) must have a start before its end: ` +
 			`${startDate} to ${endDate}.`;
 		log.error(errMsg);
 		throw new Error(errMsg);
 	}
 
-	// The Week Pattern stores the optional Holiday Instance Group ID.
-	const week = await Week.getById(weekId, conn);
-
 	// SHL I would think if a single return with if/else if could avoid them being in multiple places.
-	// Adam: Done — missing and empty groups now share one empty-result return.
 	// SHL I see the change in the logic but the returns are either not explicit or may be uncertain to me in parts.
 	// Could you check this out?
-	let members = [];
-
-	if (week.holidayInstanceGroupId != null) {
-		members = await HolidayGroupMember.getByGroupId(week.holidayInstanceGroupId, conn);
+	// Adam: The missing-group and empty-group cases now use two explicit early
+	// returns so each outcome is unambiguous.
+	if (week.holidayInstanceGroupId == null) {
+		return new Map();
 	}
 
+	const members = await HolidayGroupMember.getByGroupId(week.holidayInstanceGroupId, conn);
+
 	// SHL Does OED allow an empty members list if there is a holiday group? If so, that should probably be reconsidered.
-	// Adam: An empty Holiday Rate Group is treated as having no holiday
-	// replacements, so the normal weekly pattern continues unchanged.
 	// SHL I think I understand what your code is doing. My concern is if when this happens it either
 	// represents a failure of the code or OED should have stopped this earlier via the admin UI.
 	// I'm adding that to my list to look at in the client code.
+	// Adam: This remains a defensive fallback. If an empty group reaches this
+	// resolver, the normal weekly pattern continues; preventing that configuration
+	// belongs to the client-side validation Huss is reviewing.
 	if (members.length === 0) {
 		return new Map();
 	}
 
 	// Each member provides the saved holiday name and location together with
 	// the Day Pattern that replaces the normal weekly pattern.
-	const years = getYearsInRange(startDateKey, endDateKey);
+	const years = getYearsInRange(startDateMoment, endDateMoment);
 
 	// Reuse providers and their yearly results when multiple configured
 	// holidays use the same location.
@@ -178,6 +179,9 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 
 	// SHL Noting that if you convert to moments then maybe this requires it to
 	// convert to s string for the map (but not sure).
+	// Adam: Moment objects are used for validation and comparisons. The final Map
+	// still uses YYYY-MM-DD strings because object keys compare by identity, while
+	// equal date strings provide stable lookup keys.
 	// Keyed by YYYY-MM-DD so that next step can efficiently check whether an
 	// RRule occurrence is a configured holiday.
 	const replacements = new Map();
@@ -198,6 +202,9 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 		const provider = providersByLocation.get(location);
 
 		// Were you able to find out if the holiday server can do multiple years/holidays?
+		// Adam: date-holidays returns all holidays for one location and year. This
+		// loop requests every relevant year, while the location/year cache avoids
+		// repeated provider calls for holidays sharing a location.
 		for (const year of years) {
 			const providerCacheKey = `${location}:${year}`;
 
@@ -212,10 +219,11 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 					throw new Error(errMsg);
 				}
 
-				// Adam: Huss, would you prefer a full schema check instead?
 				// SHL: If OED is going to start checking the values from the holiday server then it should
 				// be done systematically and centrally (if possible). My quick check did not see complete
 				// validation on the client side so this is a larger change. I've added it to future items list.
+				// Adam: No additional schema validation was added because centralized
+				// provider validation is a larger future item, as discussed.
 				holidaysByLocationAndYear.set(providerCacheKey, providerHolidays);
 			}
 
@@ -232,6 +240,9 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 				// SHL I would need to check out the format of the match.date to see if it is possible to avoid this slice.
 				// What I'm thinking about is if the full date could be directly used in moment and the format would remove
 				// the time in the day. Do you know>
+				// Adam: date-holidays returns YYYY-MM-DD HH:mm:ss. OED intentionally
+				// extracts only YYYY-MM-DD because holiday exceptions replace whole calendar
+				// days. This matches the existing import logic in routes/holidays.js.
 				const holidayDateMoment = moment.utc(
 					String(match.date).slice(0, 10),
 					'YYYY-MM-DD',
@@ -247,19 +258,24 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 				const holidayDate = holidayDateMoment.format('YYYY-MM-DD');
 
 				// SHL Here you do start/end but see my comment above.
-				// Adam: The range is intentionally half-open: the start is included and the
-				// end is excluded. This prevents adjacent Conversion Segments from processing
-				// the same holiday twice.
-				// Use a half-open date range: include the start date and
-				// exclude the end date so adjacent segments do not overlap.
 				// SHL Okay, maybe have a clear comment about this.
 				// SHL I'm again wondering about the use of what seems to be strings here rather than moment dates.
-				if (holidayDate >= startDateKey && holidayDate < endDateKey) {
+				// Adam: The condition now directly expresses the half-open range with Moment
+				// comparisons: the start day is included and the end day is excluded.
+				if (
+					holidayDateMoment.isSameOrAfter(startDateMoment, 'day') &&
+					holidayDateMoment.isBefore(endDateMoment, 'day')
+				) {
 					if (replacements.has(holidayDate)) {
 						// SHL If you want to be clear this msg could include the one used (if easy) and the name of the one not used.
+						// Adam: The warning now identifies the holiday instance kept and the
+						// holiday instance ignored.
+						const existingReplacement = replacements.get(holidayDate);
 						log.warn(
-							`Multiple holiday replacements resolved for ` +
-							`${holidayDate}; using the first replacement.`
+							`Multiple holiday replacements resolved for ${holidayDate}; ` +
+							`using "${existingReplacement.holidayName}" ` +
+							`(instance ${existingReplacement.holidayInstanceId}) and ignoring ` +
+							`"${holidayName}" (instance ${member.holiday_instance_id}).`
 						);
 					} else {
 						replacements.set(holidayDate, {

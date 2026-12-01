@@ -299,6 +299,10 @@ describe('getHolidayReplacements', () => {
 		).to.equal(12);
 
 		expect(warningStub.calledOnce).to.equal(true);
+		const warning = warningStub.firstCall.args[0];
+		expect(warning).to.include('2026-11-26');
+		expect(warning).to.include('instance 7');
+		expect(warning).to.include('instance 8');
 	});
 
 	it('returns replacements sorted by calendar date', async () => {
@@ -339,6 +343,10 @@ describe('getHolidayReplacements', () => {
 	});
 
 	it('rejects a range whose start is equal to its end', async () => {
+		sinon.stub(Week, 'getById').resolves({
+			name: 'Test Week',
+			holidayInstanceGroupId: null
+		});
 		const errorStub = sinon.stub(log, 'error');
 		let error;
 
@@ -355,12 +363,16 @@ describe('getHolidayReplacements', () => {
 
 		expect(error).to.be.instanceOf(Error);
 		expect(error.message).to.include(
-			'Holiday replacement range for Week Pattern 1 must have a start before its end'
+			'Holiday replacement range for Week Pattern "Test Week" (ID 1)'
 		);
 		expect(errorStub.calledOnce).to.equal(true);
 	});
 
 	it('rejects a range whose start is after its end', async () => {
+		sinon.stub(Week, 'getById').resolves({
+			name: 'Test Week',
+			holidayInstanceGroupId: null
+		});
 		const errorStub = sinon.stub(log, 'error');
 		let error;
 
@@ -377,7 +389,7 @@ describe('getHolidayReplacements', () => {
 
 		expect(error).to.be.instanceOf(Error);
 		expect(error.message).to.include(
-			'Holiday replacement range for Week Pattern 1 must have a start before its end'
+			'Holiday replacement range for Week Pattern "Test Week" (ID 1)'
 		);
 		expect(errorStub.calledOnce).to.equal(true);
 	});
