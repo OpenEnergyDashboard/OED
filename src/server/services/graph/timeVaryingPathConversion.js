@@ -120,6 +120,14 @@ async function timeVaryingPathConversion(path, conn) {
 					// conversion segment.
 					// Apply the design document's holiday exception behavior by removing normal
 					// occurrences after RRule expansion. This is equivalent to using EXDATE.
+
+					// Note there was an alternative way proposed for doing this that would avoid the need
+					// to filter the results or use Rrulsets. The idea was to sort the holidays by start date. Then, from
+					// the start date of the conversion segment to the end date of the conversion segment, loop over the
+					// holidays and use rule.between from the end of the last holiday to the start of the
+					// next holiday. This would exclude the holiday days so no filtering is needed. The start
+					// and end time of the conversion segment would have to be dealt with appropriately.
+					// It is assumed that filtering will be fast so this alternative will not be done.
 					occurrences.push(filterHolidayOccurrences(
 						info.rule.between(start, end, true),
 						holidayReplacements
