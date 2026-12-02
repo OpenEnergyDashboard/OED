@@ -110,7 +110,6 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 	const week = await Week.getById(weekId, conn);
 
 	if (!startDateMoment.isBefore(endDateMoment)) {
-		// SHL OED logs do not usually include the id so that should be removed.
 		const errMsg =
 			`Holiday replacement range for Week Pattern "${week.name}" ` +
 			`(ID ${weekId}) must have a start before its end: ` +
@@ -186,15 +185,6 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 			if (match !== undefined) {
 				// OED holiday exceptions apply to full calendar days, so
 				// provider times (for example Halloween at 18:00) are ignored.
-				// SHL I would need to check out the format of the match.date to see if it is possible to avoid this slice.
-				// What I'm thinking about is if the full date could be directly used in moment and the format would remove
-				// the time in the day. Do you know>
-				// Adam: date-holidays returns YYYY-MM-DD HH:mm:ss. OED intentionally
-				// extracts only YYYY-MM-DD because holiday exceptions replace whole calendar
-				// days. This matches the existing import logic in routes/holidays.js.
-				// SHL I understand what match.date returns. I do not see any slice in routes/holidays.js.
-				// As in other places, I think it may be possible to use moment formatting or other moment
-				// functions to get the desired value rather than the slice.
 				const holidayDateMoment = moment.utc(
 					String(match.date).slice(0, 10),
 					'YYYY-MM-DD',
@@ -216,7 +206,6 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 				) {
 					if (replacements.has(holidayDate)) {
 						const existingReplacement = replacements.get(holidayDate);
-						// SHL As above, do not include id in log.
 						log.warn(
 							`Multiple holiday replacements resolved for ${holidayDate}; ` +
 							`using "${existingReplacement.holidayName}" ` +
