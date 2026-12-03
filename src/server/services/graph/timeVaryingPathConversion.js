@@ -152,7 +152,7 @@ async function timeVaryingPathConversion(path, conn) {
 					patternOccurrences.forEach((occur) => {
 						// Figure out the end date which is the occurrence (start day/time) plus the duration of
 						// this day segment stored in the ruleInfo.
-						// Native Date is retained for compatibility with RRule, which generates
+						// TODO Native Date is retained for compatibility with RRule, which generates
 						// and consumes Date values. This can be reconsidered in broader date cleanup.
 						const end = new Date(occur);
 						end.setHours(end.getHours() + ruleInfo[r].duration);
