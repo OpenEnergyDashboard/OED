@@ -44,16 +44,19 @@ function createHolidayProvider(location) {
 }
 
 /**
- * Returns all calendar years that may contain a holiday inside the requested
- * date range.
+ * Returns every calendar year that overlaps the requested range, including
+ * years that contain only part of the range.
  *
- * @param {moment.Moment} startDate Inclusive range start.
- * @param {moment.Moment} endDate Exclusive range end.
- * @returns {Array<number>} The calendar years in the range.
+ * The range includes startDate and excludes endDate. The exclusive end avoids
+ * processing the same boundary date in adjacent Conversion Segments.
+ *
+ * @param {Moment} startDate Inclusive range start.
+ * @param {Moment} endDate Exclusive range end.
+ * @returns {Array<number>} Calendar years overlapping the range.
  */
 function getYearsInRange(startDate, endDate) {
 	const startYear = startDate.year();
-	const endYear = endDate.year();
+	const endYear = endDate.clone().subtract(1, 'day').year();
 	const years = [];
 
 	for (let year = startYear; year <= endYear; year += 1) {
@@ -70,8 +73,9 @@ function getYearsInRange(startDate, endDate) {
  * code. Patterned Conversion Segment boundaries are expected to be at
  * midnight.
  *
- * @param {*} value The Conversion Segment boundary.
- * @returns {moment.Moment} The normalized UTC date.
+ * @param {string|Date} value The Conversion Segment boundary.
+ * @returns {Moment} The normalized UTC date.
+ * @see getRruleDate in ./generateRrule.js
  */
 function getDate(value) {
 	const rruleDate = getRruleDate(value);
@@ -84,7 +88,21 @@ function getDate(value) {
 		log.error(errMsg);
 		throw new Error(errMsg);
 	}
-	return date;
+
+	if (
+		date.hour() !== 0 ||
+		date.minute() !== 0 ||
+		date.second() !== 0 ||
+		date.millisecond() !== 0
+	) {
+		const errMsg =
+			`Conversion Segment boundary must be at midnight for holiday ` +
+			`replacement lookup. Input: ${value}; converted date: ${rruleDate}.`;
+		log.error(errMsg);
+		throw new Error(errMsg);
+	}
+
+	return date.startOf('day');
 }
 
 /**
@@ -98,11 +116,11 @@ function getDate(value) {
  * This function only resolves holiday dates. It does not change RRule
  * occurrences or create concrete Conversion Segments.
  *
- * @param {*} weekId The Week Pattern ID.
- * @param {*} startDate Inclusive Conversion Segment start date.
- * @param {*} endDate Exclusive Conversion Segment end date.
- * @param {*} conn The database connection to use.
- * @returns {Promise<Map<string, Object>>} Holiday replacements sorted by date.
+ * @param {number} weekId The Week Pattern ID.
+ * @param {string|Date} startDate Inclusive Conversion Segment start date.
+ * @param {string|Date} endDate Exclusive Conversion Segment end date.
+ * @param {Object} conn The database connection to use.
+ * @returns {Promise<Map<string, Object>>} Replacements inserted in chronological date order.
  */
 async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 	const startDateMoment = getDate(startDate);
@@ -112,7 +130,7 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 	if (!startDateMoment.isBefore(endDateMoment)) {
 		const errMsg =
 			`Holiday replacement range for Week Pattern "${week.name}" ` +
-			`(ID ${weekId}) must have a start before its end: ` +
+			`must have a start before its end: ` +
 			`${startDate} to ${endDate}.`;
 		log.error(errMsg);
 		throw new Error(errMsg);
@@ -158,7 +176,7 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 
 		const provider = providersByLocation.get(location);
 
-		// Loop over each year because holiday server returns on a per year basis.
+		// Loop over each year because date-holidays returns holidays per year.
 		for (const year of years) {
 			const providerCacheKey = `${location}:${year}`;
 			if (!holidaysByLocationAndYear.has(providerCacheKey)) {
@@ -166,6 +184,8 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 				let providerHolidays;
 
 				try {
+					// date-holidays returns all holidays for this provider location and year.
+					// Configured Holiday Rates are selected from this cached result below.
 					providerHolidays = provider.getHolidays(year, 'en');
 				} catch (error) {
 					const errMsg = `Unable to resolve holidays for ${location} in ${year}: ${error.message}`;
@@ -186,10 +206,10 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 				// OED holiday exceptions apply to full calendar days, so
 				// provider times (for example Halloween at 18:00) are ignored.
 				const holidayDateMoment = moment.utc(
-					String(match.date).slice(0, 10),
-					'YYYY-MM-DD',
+					String(match.date),
+					['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD'],
 					true
-				);
+				).startOf('day');
 
 				if (!holidayDateMoment.isValid()) {
 					const errMsg = `Holiday provider returned an invalid date for "${holidayName}": ${match.date}`;
@@ -208,9 +228,8 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 						const existingReplacement = replacements.get(holidayDate);
 						log.warn(
 							`Multiple holiday replacements resolved for ${holidayDate}; ` +
-							`using "${existingReplacement.holidayName}" ` +
-							`(instance ${existingReplacement.holidayInstanceId}) and ignoring ` +
-							`"${holidayName}" (instance ${member.holiday_instance_id}).`
+							`using "${existingReplacement.holidayName}" and ignoring ` +
+							`"${holidayName}".`
 						);
 					} else {
 						replacements.set(holidayDate, {
@@ -225,8 +244,8 @@ async function getHolidayReplacements(weekId, startDate, endDate, conn) {
 		}
 	}
 
-	// The loops above process members first, so explicitly sort the final Map
-	// by calendar date before returning it.
+	// Insert the replacement entries into the returned Map in chronological order.
+	// Map iteration preserves insertion order.
 	return new Map(
 		Array.from(replacements.entries()).sort(
 			([firstDate], [secondDate]) =>

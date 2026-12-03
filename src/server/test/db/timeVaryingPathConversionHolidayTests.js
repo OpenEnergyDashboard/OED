@@ -14,6 +14,7 @@ const HolidayInstance = require('../../models/HolidayInstance');
 const HolidayInstanceGroup = require('../../models/HolidayInstanceGroup');
 const Unit = require('../../models/Unit');
 const Week = require('../../models/Week');
+const { insertUnits } = require('../../util/insertData');
 const {
 	timeVaryingPathConversion
 } = require('../../services/graph/timeVaryingPathConversion');
@@ -43,33 +44,37 @@ async function insertDayPattern(name, segments, conn) {
 	return day;
 }
 
-async function createMultiHolidayFixture(conn, withHolidayGroup, reversed = false, simpleSlopes = false) {
-	const source = new Unit(
-		undefined,
-		'Multi-holiday integration source',
-		'Multi-holiday integration source',
-		Unit.unitRepresentType.QUANTITY,
-		3600,
-		Unit.unitType.METER,
-		'',
-		Unit.displayableType.ADMIN,
-		true,
-		'Multi-holiday integration source unit'
-	);
-	const destination = new Unit(
-		undefined,
-		'Multi-holiday integration destination',
-		'Multi-holiday integration destination',
-		Unit.unitRepresentType.QUANTITY,
-		3600,
-		Unit.unitType.UNIT,
-		'',
-		Unit.displayableType.ADMIN,
-		true,
-		'Multi-holiday integration destination unit'
-	);
-	await source.insert(conn);
-	await destination.insert(conn);
+async function createMultiHolidayFixture(withHolidayGroup, reversed, simpleSlopes, conn) {
+	const sourceName = 'Multi-holiday integration source';
+	const destinationName = 'Multi-holiday integration destination';
+
+	await insertUnits([
+		{
+			name: sourceName,
+			identifier: sourceName,
+			unitRepresent: Unit.unitRepresentType.QUANTITY,
+			secInRate: 3600,
+			typeOfUnit: Unit.unitType.METER,
+			suffix: '',
+			displayable: Unit.displayableType.ADMIN,
+			preferredDisplay: true,
+			note: 'Multi-holiday integration source unit'
+		},
+		{
+			name: destinationName,
+			identifier: destinationName,
+			unitRepresent: Unit.unitRepresentType.QUANTITY,
+			secInRate: 3600,
+			typeOfUnit: Unit.unitType.UNIT,
+			suffix: '',
+			displayable: Unit.displayableType.ADMIN,
+			preferredDisplay: true,
+			note: 'Multi-holiday integration destination unit'
+		}
+	], false, conn);
+
+	const source = await Unit.getByName(sourceName, conn);
+	const destination = await Unit.getByName(destinationName, conn);
 
 	const weekdaySegments = simpleSlopes ? [
 		{ startHour: 0, endHour: 24, slope: 5, intercept: 0, note: '00-24' }
@@ -199,7 +204,7 @@ async function createMultiHolidayFixture(conn, withHolidayGroup, reversed = fals
 
 async function expectSimpleSlopeScenario(reversed, expectedSlopes) {
 	const conn = testDB.getConnection();
-	const fixture = await createMultiHolidayFixture(conn, true, reversed, true);
+	const fixture = await createMultiHolidayFixture(true, reversed, true, conn);
 	const segments = await timeVaryingPathConversion(
 		[{ id: fixture.source.id }, { id: fixture.destination.id }],
 		conn
@@ -256,7 +261,7 @@ function expectedSegmentsByDate(rangeStart, rangeEnd, includeHolidayPatterns) {
 
 async function expectMultiHolidayScenario(withHolidayGroup) {
 	const conn = testDB.getConnection();
-	const fixture = await createMultiHolidayFixture(conn, withHolidayGroup);
+	const fixture = await createMultiHolidayFixture(withHolidayGroup, false, false, conn);
 	const allSegments = await timeVaryingPathConversion(
 		[{ id: fixture.source.id }, { id: fixture.destination.id }],
 		conn
@@ -518,7 +523,7 @@ mocha.describe('timeVaryingPathConversion holiday database integration', () => {
 
 	mocha.it('inverts holiday Day Segments for a reversed conversion path', async () => {
 		const conn = testDB.getConnection();
-		const fixture = await createMultiHolidayFixture(conn, true, true);
+		const fixture = await createMultiHolidayFixture(true, true, false, conn);
 		const segments = await timeVaryingPathConversion(
 			[{ id: fixture.source.id }, { id: fixture.destination.id }],
 			conn

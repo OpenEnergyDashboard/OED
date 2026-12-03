@@ -10,6 +10,7 @@ const updatedConversion = require('./pathConversion').updatedConversion;
 const { generateRrule, getRruleDate } = require('./generateRrule');
 const { getHolidayReplacements } = require('./getHolidayReplacements');
 const sortBy = require('lodash/sortBy');
+const moment = require('moment');
 
 /**
  * Chains time-varying conversions along a path, producing combined segments for cik_vary.
@@ -135,11 +136,7 @@ async function timeVaryingPathConversion(path, conn) {
 				});
 
 				const holidaySegments = await createHolidayReplacementSegments(
-					holidayReplacements,
-					curSegment.sourceId,
-					curSegment.destinationId,
-					reversed,
-					conn
+					holidayReplacements, curSegment.sourceId, curSegment.destinationId, reversed, conn
 				);
 				// Fill the dates removed from the normal Week Pattern with the configured
 				// Holiday Day Pattern segments.
@@ -155,6 +152,8 @@ async function timeVaryingPathConversion(path, conn) {
 					patternOccurrences.forEach((occur) => {
 						// Figure out the end date which is the occurrence (start day/time) plus the duration of
 						// this day segment stored in the ruleInfo.
+						// Native Date is retained for compatibility with RRule, which generates
+						// and consumes Date values. This can be reconsidered in broader date cleanup.
 						const end = new Date(occur);
 						end.setHours(end.getHours() + ruleInfo[r].duration);
 						// Stores the new instance of a conversion segment for this unique instance of the
@@ -277,7 +276,7 @@ function filterHolidayOccurrences(occurrences, holidayReplacements) {
 	return occurrences.filter(occurrence => {
 		// OED treats holiday exceptions as whole calendar days, so only compare
 		// the YYYY-MM-DD portion of each occurrence.
-		const date = occurrence.toISOString().slice(0, 10);
+		const date = moment.utc(occurrence).format('YYYY-MM-DD');
 		return !holidayReplacements.has(date);
 	});
 }
@@ -293,22 +292,13 @@ function filterHolidayOccurrences(occurrences, holidayReplacements) {
  * @param {*} conn The database connection to use.
  * @returns {Promise<ConversionSegment[]>} Holiday segments sorted by start time.
  */
-async function createHolidayReplacementSegments(
-	holidayReplacements,
-	sourceId,
-	destinationId,
-	reversed,
-	conn
-) {
+async function createHolidayReplacementSegments(holidayReplacements, sourceId, destinationId, reversed, conn) {
 	const segments = [];
 
 	for (const [date, replacement] of holidayReplacements) {
 		// Each holiday replacement identifies the Day Pattern that should replace
 		// the normal Week Pattern for that calendar date.
-		const daySegments = await DaySegment.getByDayId(
-			replacement.dayPatternId,
-			conn
-		);
+		const daySegments = await DaySegment.getByDayId(replacement.dayPatternId, conn);
 
 		for (const daySegment of daySegments) {
 			// Combine the holiday date with the Day Segment hours. An end hour of 24
@@ -328,14 +318,7 @@ async function createHolidayReplacementSegments(
 			}
 
 			segments.push(new ConversionSegment(
-				sourceId,
-				destinationId,
-				null,
-				slope,
-				intercept,
-				startTime,
-				endTime,
-				''
+				sourceId, destinationId, null, slope, intercept, startTime, endTime, ''
 			));
 		}
 	}

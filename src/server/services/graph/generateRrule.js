@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const { datetime, RRule } = require('rrule');
+const { RRule } = require('rrule');
 const Week = require('../../models/Week');
 const DaySegment = require('../../models/DaySegment');
 const { log } = require('../../log');
@@ -218,4 +218,4 @@ function getRruleDate(dateString) {
 	return new Date(dateStringUse);
 }
 
-module.exports = { generateRrule, getRruleDate, RRULE_MIN_DATE, RRULE_MAX_DATE };
+module.exports = { generateRrule, getRruleDate };
