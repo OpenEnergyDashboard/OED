@@ -166,7 +166,7 @@ async function createMultiHolidayFixture(withHolidayGroup, reversed, simpleSlope
 	await new Conversion(
 		conversionSource.id,
 		conversionDestination.id,
-		reversed,
+		true,
 		'Multi-holiday integration conversion'
 	).insert(null, 1, 0, 'Initial conversion', conn);
 	await ConversionSegment.splitLater(

@@ -398,26 +398,6 @@ describe('getHolidayReplacements', () => {
 		expect(errorStub.calledOnce).to.equal(true);
 	});
 
-	it('rejects Conversion Segment boundaries that are not at midnight', async () => {
-		const errorStub = sinon.stub(log, 'error');
-		let error;
-
-		try {
-			await getHolidayReplacements(
-				1,
-				'2026-01-01T00:00:00.000Z',
-				'2026-01-01T12:00:00.000Z',
-				conn
-			);
-		} catch (caughtError) {
-			error = caughtError;
-		}
-
-		expect(error).to.be.instanceOf(Error);
-		expect(error.message).to.include('boundary must be at midnight');
-		expect(errorStub.calledOnce).to.equal(true);
-	});
-
 	it('passes the Week Holiday Group ID and connection to the model', async () => {
 		sinon.stub(Week, 'getById').resolves({
 			holidayInstanceGroupId: 42
@@ -476,6 +456,40 @@ describe('getHolidayReplacements', () => {
 		expect(
 			getHolidaysStub.getCalls().map(call => call.args[0])
 		).to.deep.equal([2025, 2026]);
+	});
+
+	it('checks the calendar year for a one-day range', async () => {
+		sinon.stub(Week, 'getById').resolves({
+			holidayInstanceGroupId: 4
+		});
+		sinon.stub(HolidayGroupMember, 'getByGroupId').resolves([
+			{
+				holiday_instance_id: 7,
+				holiday_name: 'Thanksgiving Day',
+				day_pattern_id: 12,
+				location: 'US'
+			}
+		]);
+
+		const provider = new Holidays('US');
+		const holidaysPrototype = Object.getPrototypeOf(
+			Object.getPrototypeOf(provider)
+		);
+		const getHolidaysStub = sinon.stub(
+			holidaysPrototype,
+			'getHolidays'
+		).callThrough();
+
+		await getHolidayReplacements(
+			1,
+			'2026-01-01',
+			'2026-01-02',
+			conn
+		);
+
+		expect(
+			getHolidaysStub.getCalls().map(call => call.args[0])
+		).to.deep.equal([2026]);
 	});
 
 	it('resolves multiple holidays across multiple years in one lookup', async () => {

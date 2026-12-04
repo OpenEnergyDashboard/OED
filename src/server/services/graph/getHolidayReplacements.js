@@ -56,7 +56,7 @@ function createHolidayProvider(location) {
  */
 function getYearsInRange(startDate, endDate) {
 	const startYear = startDate.year();
-	const endYear = endDate.clone().subtract(1, 'day').year();
+	const endYear = endDate.clone().subtract(1, 'second').year();
 	const years = [];
 
 	for (let year = startYear; year <= endYear; year += 1) {
@@ -73,8 +73,8 @@ function getYearsInRange(startDate, endDate) {
  * code. Patterned Conversion Segment boundaries are expected to be at
  * midnight.
  *
- * @param {string|Date} value The Conversion Segment boundary.
- * @returns {Moment} The normalized UTC date.
+ * @param {string} value The Conversion Segment boundary.
+ * @returns {Moment} The UTC date.
  * @see getRruleDate in ./generateRrule.js
  */
 function getDate(value) {
@@ -89,20 +89,7 @@ function getDate(value) {
 		throw new Error(errMsg);
 	}
 
-	if (
-		date.hour() !== 0 ||
-		date.minute() !== 0 ||
-		date.second() !== 0 ||
-		date.millisecond() !== 0
-	) {
-		const errMsg =
-			`Conversion Segment boundary must be at midnight for holiday ` +
-			`replacement lookup. Input: ${value}; converted date: ${rruleDate}.`;
-		log.error(errMsg);
-		throw new Error(errMsg);
-	}
-
-	return date.startOf('day');
+	return date;
 }
 
 /**
@@ -117,8 +104,8 @@ function getDate(value) {
  * occurrences or create concrete Conversion Segments.
  *
  * @param {number} weekId The Week Pattern ID.
- * @param {string|Date} startDate Inclusive Conversion Segment start date.
- * @param {string|Date} endDate Exclusive Conversion Segment end date.
+ * @param {string} startDate Inclusive Conversion Segment start date.
+ * @param {string} endDate Exclusive Conversion Segment end date.
  * @param {Object} conn The database connection to use.
  * @returns {Promise<Map<string, Object>>} Replacements inserted in chronological date order.
  */
