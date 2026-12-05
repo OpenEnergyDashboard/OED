@@ -8,12 +8,12 @@
 const { chai, mocha, expect } = require('../common');
 const { app, testUser, testDB, recreateDB } = require('../commonTestDB');
 const User = require('../../models/User');
-const bcrypt = require('bcryptjs');
 const { HTTP_CODES } = require('../../util/httpCodes');
+const { getTokenForUser, createUserWithRole, getTokenForRole, logoutWithToken } = require('../util/accessHelpers');
 
 mocha.describe('Users API', () => {
 	mocha.describe('Admin role', () => {
-		let token;
+		let token, conn;
 		mocha.beforeEach(async () => {
 			// This .before happens before the one in common.js. If the DB is not in a normal
 			// state at the end of previous test then the user does not exist and the token
@@ -21,23 +21,18 @@ mocha.describe('Users API', () => {
 			// To fix this, manually call  DB creation. This will also happen right after this
 			// .before finishes.
 			await recreateDB();
-			const res = await chai.request(app).post('/api/loginLogout/login')
-				.send({ username: testUser.username, password: testUser.password });
-			token = res.body.token;
+			token = await getTokenForUser(testUser);
+			conn = testDB.getConnection();
 		});
 		mocha.afterEach(async () => {
-			if (token) {
-				await chai.request(app).post('/api/loginLogout/logout')
-					.set('token', token);
-			}
+			await logoutWithToken(token);
 		});
 
 		mocha.it('retrieves users', async () => {
-			const conn = testDB.getConnection();
-			const password = await bcrypt.hash('password', 10);
-			const csv = new User(undefined, 'csv@example.com', password, User.role.CSV);
-			await csv.insert(conn);
+			// Add csv user to DB
+			await createUserWithRole(User.role.CSV, conn);
 			const res = await chai.request(app).get('/api/users').set('token', token);
+			// Check if csv user was successfully added to the DB and retrieved
 			expect(res).to.have.status(HTTP_CODES.OK);
 			expect(res.body).to.have.lengthOf(2);
 		});
@@ -49,7 +44,6 @@ mocha.describe('Users API', () => {
 			// correct DB without this but it is unknown.
 			// Note later testing found the issue was somewhere else but leaving this to be sure
 			// and to remind me about this since it took up too much of my life.
-			const conn = testDB.getConnection();
 			const user = { username: 'a@ex.com', password: 'abcdefgh', role: User.role.CSV, note: 'test note' };
 			const res = await chai.request(app).post('/api/users/create').set('token', token).send(user);
 			expect(res).to.have.status(HTTP_CODES.OK);
@@ -57,7 +51,6 @@ mocha.describe('Users API', () => {
 			expect(dbUser.role).to.equal(user.role);
 		});
 		mocha.it('rejects invalid user creation', async () => {
-			const conn = testDB.getConnection();
 			const user = { username: 'a@ex.com', password: 'abcdefg' };
 			const res = await chai.request(app).post('/api/users/create').set('token', token).send(user);
 			expect(res).to.have.status(HTTP_CODES.BAD_REQUEST);
@@ -65,13 +58,9 @@ mocha.describe('Users API', () => {
 			expect(users).to.have.lengthOf(1);
 		});
 		mocha.it('update role', async () => {
-			const conn = testDB.getConnection();
-			const password = await bcrypt.hash('password', 10);
-			const csv = new User(undefined, 'csv@example.com', password, User.role.CSV, 'test note');
-			await csv.insert(conn);
+			const csv = await createUserWithRole(User.role.CSV, conn);
 			const csvUser = await User.getByUsername(csv.username, conn);
-			const obvius = new User(undefined, 'obvius@example.com', password, User.role.OBVIUS, 'test note');
-			await obvius.insert(conn);
+			const obvius = await createUserWithRole(User.role.OBVIUS, conn);
 			const obviusUser = await User.getByUsername(obvius.username, conn);
 			const retrievedTestUser = await User.getByUsername(testUser.username, conn);
 
@@ -96,10 +85,7 @@ mocha.describe('Users API', () => {
 			expect(modifiedObvius.role).to.equal(User.role.CSV);
 		});
 		mocha.it('deletes a user', async () => {
-			const conn = testDB.getConnection();
-			const password = await bcrypt.hash('password', 10);
-			const csv = new User(undefined, 'csv@example.com', password, User.role.CSV);
-			await csv.insert(conn);
+			const csv = await createUserWithRole(User.role.CSV, conn);
 			const dbUser = await User.getByUsername(csv.username, conn);
 			expect(dbUser.username).to.equal(csv.username);
 			const res = await chai.request(app).post('/api/users/delete').set('token', token).send({ username: csv.username });
@@ -109,33 +95,21 @@ mocha.describe('Users API', () => {
 	});
 
 	mocha.describe('Non-Admin role:', () => {
-		for (const role in User.role) {
-			if (User.role[role] !== User.role.ADMIN) {
+		for (const role of Object.values(User.role)) {
+			if (role !== User.role.ADMIN) {
 				let token;
 				// The describe block is used to group related tests to a specific role's scope.
 				// This is important since the beforeEach/afterEach blocks should login/logout only
 				// for the current test's role instead of every role.
 				mocha.describe(`${role} role`, () => {
 					mocha.beforeEach(async () => {
-						// insert test user
-						const conn = testDB.getConnection();
-						const password = `password${role}`;
-						const hashedPassword = await bcrypt.hash(password, 10);
-						const unauthorizedUser = new User(undefined, `${role}@example.com`, hashedPassword, User.role[role]);
-						await unauthorizedUser.insert(conn);
-						unauthorizedUser.password = password;
-
 						// login
-						const res = await chai.request(app).post('/api/loginLogout/login')
-							.send({ username: unauthorizedUser.username, password: unauthorizedUser.password });
-						token = res.body.token;
+						const conn = testDB.getConnection();
+						token = await getTokenForRole(role, conn);
 					});
 					mocha.afterEach(async () => {
 						// logout
-						if (token) {
-							await chai.request(app).post('/api/loginLogout/logout')
-								.set('token', token);
-						}
+						await logoutWithToken(token);
 					});
 
 					mocha.it(`should reject requests from ${role} to retrieve users`, async () => {

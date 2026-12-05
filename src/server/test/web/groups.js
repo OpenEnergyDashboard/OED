@@ -6,7 +6,6 @@
 
 const { chai, mocha, expect } = require('../common');
 const { app, testUser, testDB } = require('../commonTestDB');
-const bcrypt = require('bcryptjs');
 const Group = require('../../models/Group');
 const Meter = require('../../models/Meter');
 const Point = require('../../models/Point');
@@ -14,6 +13,7 @@ const User = require('../../models/User');
 const Unit = require('../../models/Unit');
 const gpsPoint = new Point(90, 45);
 const { HTTP_CODES } = require('../../util/httpCodes');
+const { getTokenForUser, getTokenForRole, logoutWithToken } = require('../util/accessHelpers');
 
 mocha.describe('groups API', () => {
 	let groupA;
@@ -101,16 +101,11 @@ mocha.describe('groups API', () => {
 				let token;
 				mocha.beforeEach(async () => {
 					// login
-					const res = await chai.request(app).post('/api/loginLogout/login')
-						.send({ username: testUser.username, password: testUser.password });
-					token = res.body.token;
+					token = await getTokenForUser(testUser);
 				});
 				mocha.afterEach(async () => {
 					// logout
-					if (token) {
-						await chai.request(app).post('/api/loginLogout/logout')
-							.set('token', token);
-					}
+					await logoutWithToken(token);
 				});
 
 				mocha.it('rejects all requests with an invalid token with 401', async () => {
@@ -148,34 +143,22 @@ mocha.describe('groups API', () => {
 				});
 			});
 			mocha.describe('Non-Admin roles: ', () => {
-				for (const role of Object.keys(User.role)) {
+				for (const role of Object.values(User.role)) {
 					// Response status code should be 403 if improper role.
-					if (User.role[role] !== User.role.ADMIN) {
+					if (role !== User.role.ADMIN) {
 						// The describe block is used to group related tests to a specific role's scope.
 						// This is important since the beforeEach/afterEach blocks should login/logout only
 						// for the current test's role instead of every role.
 						mocha.describe(`${role} role`, () => {
 							let token;
 							mocha.beforeEach(async () => {
-								// insert test user
-								const conn = testDB.getConnection();
-								const password = `password${role}`;
-								const hashedPassword = await bcrypt.hash(password, 10);
-								const unauthorizedUser = new User(undefined, `${role}@example.com`, hashedPassword, User.role[role]);
-								await unauthorizedUser.insert(conn);
-								unauthorizedUser.password = password;
-
 								// login
-								const res = await chai.request(app).post('/api/loginLogout/login')
-									.send({ username: unauthorizedUser.username, password: unauthorizedUser.password });
-								token = res.body.token;
+								const conn = testDB.getConnection();
+								token = await getTokenForRole(role, conn);
 							});
 							mocha.afterEach(async () => {
 								// logout
-								if (token) {
-									await chai.request(app).post('/api/loginLogout/logout')
-										.set('token', token);
-								}
+								await logoutWithToken(token);
 							});
 
 							mocha.it(`should reject requests from ${role}`, async () => {
@@ -193,16 +176,11 @@ mocha.describe('groups API', () => {
 				let token;
 				mocha.beforeEach(async () => {
 					// login
-					const res = await chai.request(app).post('/api/loginLogout/login')
-						.send({ username: testUser.username, password: testUser.password });
-					token = res.body.token;
+					token = await getTokenForUser(testUser);
 				});
 				mocha.afterEach(async () => {
 					// logout
-					if (token) {
-						await chai.request(app).post('/api/loginLogout/logout')
-							.set('token', token);
-					}
+					await logoutWithToken(token);
 				});
 
 				mocha.it('rejects all requests with an invalid token with 401', async () => {
@@ -261,31 +239,19 @@ mocha.describe('groups API', () => {
 				});
 			});
 			mocha.describe('Non-Admin roles', () => {
-				for (const role of Object.keys(User.role)) {
+				for (const role of Object.values(User.role)) {
 					// Response status code should be 403 if improper role.
-					if (User.role[role] !== User.role.ADMIN) {
+					if (role !== User.role.ADMIN) {
 						let token;
 						mocha.describe(`${role} role`, () => {
 							mocha.beforeEach(async () => {
-								// insert test user
-								const conn = testDB.getConnection();
-								const password = `password${role}`;
-								const hashedPassword = await bcrypt.hash(password, 10);
-								const unauthorizedUser = new User(undefined, `${role}@example.com`, hashedPassword, User.role[role]);
-								await unauthorizedUser.insert(conn);
-								unauthorizedUser.password = password;
-
 								// login
-								const res = await chai.request(app).post('/api/loginLogout/login')
-									.send({ username: unauthorizedUser.username, password: unauthorizedUser.password });
-								token = res.body.token;
+								const conn = testDB.getConnection();
+								token = await getTokenForRole(role, conn);
 							});
 							mocha.afterEach(async () => {
 								// logout
-								if (token) {
-									await chai.request(app).post('/api/loginLogout/logout')
-										.set('token', token);
-								}
+								await logoutWithToken(token);
 							});
 
 							mocha.it(`should reject requests from ${role}`, async () => {
