@@ -5,6 +5,7 @@
 const HTTP_CODES = {
 	// Some common HTTP status response codes
 	OK: 200,
+	ACCEPTED: 202,
 	FOUND: 302,
 	NOT_MODIFIED: 304,
 	BAD_REQUEST: 400,
