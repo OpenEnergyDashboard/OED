@@ -445,11 +445,20 @@ class TestUsers {
 	}
 }
 
-// the regex is giving that route an id to resolve some of the parameter requirements
+/**
+* This function is used to resolve the parameters in the routes.json file to a number so that they can be tested
+* @param route - the route from routes.json that is being tested
+* @returns {string} - the route with the parameters replaced by numbers
+*/
 function resolveParams(route) {
 	return route.replace(/:([A-Za-z_]+)/g, '1');
 }
 
+/**
+ * Finds the routes.json file by checking multiple possible locations.
+ * @returns {string} - the path to the routes.json file
+ * @throws {Error} - if the file is not found
+ */
 function findRoutesJson() {
 	const candidates = [
 		path.resolve(__dirname, 'routes.json'),
@@ -471,6 +480,11 @@ function findRoutesJson() {
 
 const ROUTES_JSON = findRoutesJson();
 
+/**
+ * Normalizes a path string by trimming whitespace, ensuring it starts with a slash, and removing trailing slashes.
+ * @param {*} p the path string to normalize
+ * @returns {string|null} - the normalized path string, or null if the input is not a valid string
+ */
 function normalizePath(p) {
 	if (typeof p !== 'string') return null;
 	let s = p.trim();
@@ -480,10 +494,20 @@ function normalizePath(p) {
 	return s;
 }
 
+/**
+ * Escapes a string for use in an egrep pattern, so that it is treated as a literal string rather than a regular expression.
+ * @param {string} str - the string to escape
+ * @returns {string} - the escaped string
+ */
 function escapeForEgrepLiteral(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Converts an API path to a local router path.
+ * @param {*} apiPath the API path to convert
+ * @returns {string|null} - the local router path, or null if the input is not a valid string
+ */
 function apiToRouterLocal(apiPath) {
 	const s = normalizePath(apiPath);
 	if (!s) return null;
@@ -498,7 +522,10 @@ function apiToRouterLocal(apiPath) {
 	return s;
 }
 
-// load expected routes from routes.json 
+/**
+ * Loads the expected local paths from routes.json and returns them as a Set of strings.
+ * @returns {Set<string>} - the set of expected local paths
+ */
 function loadExpectedLocalPaths() {
 	if (!fs.existsSync(ROUTES_JSON)) {
 		throw new Error(`routes.json not found at: ${ROUTES_JSON}`);
@@ -507,20 +534,24 @@ function loadExpectedLocalPaths() {
 	const doc = JSON.parse(raw);
 	const expected = new Set();
 	for (const group of Object.values(doc)) {
-		if (!group || typeof group !== 'object') continue;
+		if (!group || typeof group !== 'object') { continue; }
 
 		for (const routes of Object.values(group)) {
-			if (!Array.isArray(routes)) continue;
+			if (!Array.isArray(routes)) { continue; }
 
 			for (const r of routes) {
 				const local = apiToRouterLocal(r);
-				if (local !== null) expected.add(local);
+				if (local !== null) { expected.add(local); }
 			}
 		}
 	}
 	return expected;
 }
 
+/**
+ * Finds all local paths in the src/server/routes directory by using grep to search for route definitions.
+ * @returns {Set<string>} - the set of actual local paths
+ */
 function findActualLocalPathsViaGrep() {
 	if (!fs.existsSync(ROUTES_DIR)) {
 		throw new Error(`routes directory not found at: ${ROUTES_DIR}`);
@@ -548,6 +579,12 @@ function findActualLocalPathsViaGrep() {
 		'--exclude-dir=build'
 	];
 
+	/**
+	 * Runs grep with the given pattern and returns the output as a string.
+	 * @param {*} pattern the grep pattern to search for
+	 * @returns {string} - the output of grep
+	 * @throws {Error} - if grep fails with an error other than exit code 1 (no matches)
+	 */
 	function run(pattern) {
 		try {
 			return execFileSync('grep', [...baseArgs, pattern, ROUTES_DIR], { encoding: 'utf8' });
@@ -561,6 +598,7 @@ function findActualLocalPathsViaGrep() {
 	const out = run(patternCall) + '\n' + run(patternRoute);
 	const found = new Set();
 	for (const line of out.split('\n')) {
+		if (!line) continue;
 		const m = line.match(/'([^']+)'/);
 		if (!m) continue;
 		const p = normalizePath(m[1]);

@@ -3,7 +3,8 @@
     "GET": [
       "/api/users/",
       "/api/users/:user_id",
-      "/api/logs/logsmsg/getLogsByDateRangeAndType"
+      "/api/logs/logsmsg/getLogsByDateRangeAndType",
+      "/api/groups/deep/groups/"
     ],
     "POST": [
       "/api/logs/info",
@@ -57,7 +58,6 @@
       "/api/groups/idname",
       "/api/groups/children/:group_id",
       "/api/groups/allChildren/",
-      "/api/groups/deep/groups/",
       "/api/groups/deep/groups/:group_id",
       "/api/groups/deep/meters/:group_id",
       "/api/groups/parents/:group_id"
