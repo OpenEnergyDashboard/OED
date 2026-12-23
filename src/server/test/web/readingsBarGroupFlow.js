@@ -63,7 +63,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakWGroups = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -90,11 +90,11 @@ mocha.describe('readings API', () => {
 					const groupDatakW = [
 						{
 							id: GROUP_ID,
-							name: 'meterDatakWGroups + meterDatakWOther',
+							name: 'meterDatakW + meterDatakWOther',
 							displayable: true,
 							note: 'special group',
 							defaultGraphicUnit: 'kW',
-							childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+							childMeters: ['meterDatakW', 'meterDatakWOther'],
 							childGroups: [], 
 						}
 					]
@@ -245,7 +245,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakW = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -272,11 +272,11 @@ mocha.describe('readings API', () => {
 					const groupDatakW = [
 						{
 							id: GROUP_ID,
-							name: 'meterDatakWGroups + meterDatakWOther',
+							name: 'meterDatakW + meterDatakWOther',
 							displayable: true,
 							note: 'special group',
 							defaultGraphicUnit: 'kW',
-							childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+							childMeters: ['meterDatakW', 'meterDatakWOther'],
 							childGroups: [],
 						}
 					]
@@ -339,7 +339,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakWGroups = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -366,11 +366,11 @@ mocha.describe('readings API', () => {
 					const groupDatakW = [
 						{
 							id: GROUP_ID,
-							name: 'meterDatakWGroups + meterDatakWOther',
+							name: 'meterDatakW + meterDatakWOther',
 							displayable: true,
 							note: 'special group',
 							defaultGraphicUnit: 'kW',
-							childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+							childMeters: ['meterDatakW', 'meterDatakWOther'],
 							childGroups: [], 
 						}
 					]
@@ -430,7 +430,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakWGroups = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -457,11 +457,11 @@ mocha.describe('readings API', () => {
 					const groupDatakW = [
 						{
 							id: GROUP_ID,
-							name: 'meterDatakWGroups + meterDatakWOther',
+							name: 'meterDatakW + meterDatakWOther',
 							displayable: true,
 							note: 'special group',
 							defaultGraphicUnit: 'kW',
-							childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+							childMeters: ['meterDatakW', 'meterDatakWOther'],
 							childGroups: [], 
 						}
 					]
@@ -615,7 +615,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakWGroups = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -642,11 +642,11 @@ mocha.describe('readings API', () => {
 						const groupDatakW = [
 							{
 								id: GROUP_ID,
-								name: 'meterDatakWGroups + meterDatakWOther',
+								name: 'meterDatakW + meterDatakWOther',
 								displayable: true,
 								note: 'special group',
 								defaultGraphicUnit: 'kW',
-								childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+								childMeters: ['meterDatakW', 'meterDatakWOther'],
 								childGroups: [],
 							}
 						]
@@ -707,7 +707,7 @@ mocha.describe('readings API', () => {
 					];
 					const meterDatakWGroups = [
 						{
-							name: 'meterDatakWGroups',
+							name: 'meterDatakW',
 							unit: 'Electric',
 							defaultGraphicUnit: 'kW',
 							displayable: true,
@@ -734,11 +734,11 @@ mocha.describe('readings API', () => {
 						const groupDatakW = [
 							{
 								id: GROUP_ID,
-								name: 'meterDatakWGroups + meterDatakWOther',
+								name: 'meterDatakW + meterDatakWOther',
 								displayable: true,
 								note: 'special group',
 								defaultGraphicUnit: 'kW',
-								childMeters: ['meterDatakWGroups', 'meterDatakWOther'],
+								childMeters: ['meterDatakW', 'meterDatakWOther'],
 								childGroups: [],
 							}
 						]
